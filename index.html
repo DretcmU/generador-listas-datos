@@ -102,21 +102,24 @@ label.chk{display:inline-flex;gap:6px;align-items:center;margin-right:12px}
       </div>
       <div class="fields" id="campos"></div>
       <div class="row" style="margin-top:10px">
-        <div style="flex:1;min-width:160px"><label class="muted">Separador</label>
+        <div style="flex:1;min-width:160px"><label class="muted">Formato de la lista</label>
           <select id="sep">
-            <option value=" - ">  -  guion</option>
-            <option value=" | ">  |  barra</option>
-            <option value=", ">  ,  coma</option>
-            <option value="\t">Tabulador (columnas en Excel/Sheets)</option>
-            <option value="\n">Un dato por línea (bloques)</option>
-            <option value="custom">Personalizado…</option>
+            <option value=" - ">Una línea por persona, unido con  -</option>
+            <option value=" | ">Una línea por persona, unido con  |</option>
+            <option value=", ">Una línea por persona, unido con  ,</option>
+            <option value="\t">Una línea por persona, en columnas (Excel/Sheets)</option>
+            <option value="\n">Una línea por dato (cada dato abajo del otro)</option>
+            <option value="custom">Una línea por persona, con mi separador…</option>
           </select></div>
         <div style="flex:1;min-width:120px" id="sepCustomBox" class="hide"><label class="muted">Tu separador</label><input type="text" id="sepCustom" value=" / "></div>
       </div>
+      <div style="margin-top:8px"><label class="muted">Viñeta al inicio de cada persona o dato encontrado</label>
+        <select id="vineta"><option value="* ">* asterisco</option><option value="- ">- guion</option><option value="• ">• punto</option><option value="">Sin viñeta</option></select></div>
       <div style="margin-top:8px">
         <label class="chk"><input type="checkbox" id="optEtiq"> Con etiquetas (DNI: 123…)</label>
         <label class="chk"><input type="checkbox" id="optVacios"> Omitir datos vacíos</label>
         <label class="chk"><input type="checkbox" id="optPref"> Anteponer Asp./M.I. a la chapa y a “lo que escribí”</label>
+        <label class="chk"><input type="checkbox" id="optGap"> Línea en blanco entre personas (solo “una línea por dato”)</label>
         <label class="chk"><input type="checkbox" id="optNoEnc"> Mostrar mensaje “⚠ NO ENCONTRADO:”</label>
       </div>
       <div class="row" style="margin-top:10px">
@@ -365,12 +368,12 @@ document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
   pintarCampos(); salida();
 });
 $('sep').onchange = () => { $('sepCustomBox').classList.toggle('hide', $('sep').value !== 'custom'); salida(); };
-['sepCustom', 'optEtiq', 'optVacios', 'optPref', 'optNoEnc'].forEach(id => $(id).addEventListener('input', salida));
+['vineta', 'sepCustom', 'optEtiq', 'optVacios', 'optPref', 'optNoEnc', 'optGap'].forEach(id => $(id).addEventListener('input', salida));
 $('optComa').onchange = procesar;
 
 /* ===================== MIS PREFERENCIAS (guardadas en tu navegador) ===================== */
 const cfgActual = () => ({ orden, activos: [...activos], sep: $('sep').value, sepCustom: $('sepCustom').value,
-  etiq: $('optEtiq').checked, vacios: $('optVacios').checked, pref: $('optPref').checked, noenc: $('optNoEnc').checked });
+  etiq: $('optEtiq').checked, vacios: $('optVacios').checked, pref: $('optPref').checked, noenc: $('optNoEnc').checked, gap: $('optGap').checked, vineta: $('vineta').value });
 function aplicarCfg(c) {
   if (!c) return;
   const extra = CAMPOS.map(x => x[0]).filter(k => !c.orden.includes(k));
@@ -378,7 +381,7 @@ function aplicarCfg(c) {
   activos = new Set(c.activos.filter(k => ETIQ[k]));
   $('sep').value = c.sep; $('sepCustom').value = c.sepCustom || ' / ';
   $('sepCustomBox').classList.toggle('hide', c.sep !== 'custom');
-  $('optEtiq').checked = !!c.etiq; $('optVacios').checked = !!c.vacios; $('optPref').checked = !!c.pref; $('optNoEnc').checked = !!c.noenc;
+  $('optEtiq').checked = !!c.etiq; $('optVacios').checked = !!c.vacios; $('optPref').checked = !!c.pref; $('optNoEnc').checked = !!c.noenc; $('optGap').checked = !!c.gap; $('vineta').value = c.vineta ?? '* ';
   pintarCampos(); salida();
 }
 const presets = () => { try { return JSON.parse(store.get('tucsp_presets') || '{}'); } catch (e) { return {}; } };
@@ -441,23 +444,23 @@ function salida() {
   const sepSel = $('sep').value;
   const sep = sepSel === 'custom' ? $('sepCustom').value : sepSel === '\\t' ? '\t' : sepSel === '\\n' ? '\n' : sepSel;
   const bloque = sepSel === '\\n', etiq = $('optEtiq').checked, vacios = $('optVacios').checked;
-  const keys = orden.filter(k => activos.has(k));
+  const keys = orden.filter(k => activos.has(k)), vin = $('vineta').value;
   const lineas = []; let ok = 0, dudas = 0, no = 0;
   RES.forEach((r, i) => {
     const c = SEL[i] >= 0 ? r.cands[SEL[i]] : null;
     if (!c) {
       no++;
       const txt = ($('optNoEnc').checked ? '⚠ NO ENCONTRADO: ' : '') + r.entrada;
-      lineas.push(bloque ? txt + '\n' : txt);
+      lineas.push(txt);
       return;
     }
     if (r.estado === 'duda') dudas++; else ok++;
     let items = keys.map(k => ({ k, v: valor(c.rec, k, r.consulta) }));
     if (vacios) items = items.filter(x => x.v);
-    if (bloque) lineas.push(items.map(x => (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join('\n') + '\n');
-    else lineas.push(items.map(x => (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join(sep));
+    if (bloque) lineas.push(items.map(x => vin + (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join('\n'));
+    else lineas.push(vin + items.map(x => (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join(sep));
   });
-  $('salida').value = lineas.join('\n');
+  $('salida').value = lineas.join(bloque && $('optGap').checked ? '\n\n' : '\n');
   $('resumen').textContent = RES.length ? `${ok} ok · ${dudas} por revisar · ${no} sin resultado` : '';
 }
 
