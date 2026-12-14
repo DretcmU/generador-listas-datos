@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador TUCSP</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#fff; --ink:#1d1b18; --mute:#6f6a60; --line:#e3ded2;
+  --acc:#7a1f2b; --acc-ink:#fff; --ok:#1f7a3d; --warn:#a86a00; --bad:#b3261e; --chip:#efeae0;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#161412; --card:#201d1a; --ink:#f1ece2; --mute:#a39c8e; --line:#35302a;
+        --acc:#d9778a; --acc-ink:#1a0b0f; --ok:#5fc27d; --warn:#e0a53a; --bad:#f08a82; --chip:#2b2723;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 2px}
+.sub{color:var(--mute);font-size:13px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+textarea,input[type=text],input[type=password],select{
+  width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+textarea{min-height:170px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+button{background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+button.sm{padding:3px 8px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.f{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.f.on{border-color:var(--acc)}
+.f label{flex:1;cursor:pointer;display:flex;gap:6px;align-items:center}
+.f .mv{display:flex;gap:2px}
+.muted{color:var(--mute);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.b{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:600;border:1px solid}
+.b.ok{color:var(--ok);border-color:var(--ok)} .b.mid{color:var(--warn);border-color:var(--warn)} .b.no{color:var(--bad);border-color:var(--bad)}
+.out{min-height:140px}
+.tablewrap{overflow-x:auto}
+#login{max-width:420px;margin:12vh auto}
+.hide{display:none!important}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1}
+label.chk{display:inline-flex;gap:6px;align-items:center;margin-right:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ============ ACCESO ============ -->
+<div id="login" class="card hide">
+  <h1>Buscador TUCSP</h1>
+  <div class="sub">Acceso a la base de datos</div>
+  <div id="urlBox" style="margin-bottom:8px">
+    <label class="muted">URL de la aplicación web (termina en /exec)</label>
+    <input type="text" id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  </div>
+  <label class="muted">Clave</label>
+  <div style="position:relative"><input type="password" id="clave" autocomplete="current-password" style="padding-right:44px">
+    <button type="button" id="btnOjo" title="Mostrar contraseña" aria-label="Mostrar contraseña" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:3px 8px;background:transparent;border:0;font-size:18px">👁</button></div>
+  <div style="margin:10px 0"><label class="chk"><input type="checkbox" id="recordar" checked> Recordar en este dispositivo</label></div>
+  <button class="pri" id="btnLogin">Entrar</button>
+  <div id="loginMsg" class="muted" style="margin-top:8px"></div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hide">
+  <h1>Buscador TUCSP</h1>
+  <div class="sub"><span id="estado">Cargando…</span>
+    <button class="sm" id="btnReload">Recargar datos</button>
+    <button class="sm" id="btnLogout">Salir</button></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1 · Pega tu lista</h2>
+      <textarea id="entrada" spellcheck="false" placeholder="Una por línea (o separadas por coma):&#10;Picoro&#10;chupete&#10;Asp. Fabian Sanchez&#10;M.I. Turbo"></textarea>
+      <div class="muted" style="margin:6px 0">
+        <b>Asp.</b> → busca en Aspirantes (por nombre) · <b>M.I.</b> → busca en Pardillos · sin prefijo → Tunos (y si no está, en todos).
+        Tolera mayúsculas, tildes, letras dobles y errores (Picoro/Piccoro, chupete/Chupetín).
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optComa" checked> Separar también por coma</label>
+        <button class="pri" id="btnProcesar">Procesar</button>
+        <button id="btnLimpiar">Limpiar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Qué quieres en la lista de salida</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="sm" data-preset="todo">Todo</button>
+        <button class="sm" data-preset="nada">Ninguno</button>
+        <button class="sm" data-preset="contacto">Nombre+DNI+Correo</button>
+        <button class="sm" data-preset="chapas">Solo chapa</button>
+        <button class="sm" data-preset="sinchapa">Todo sin chapa</button>
+      </div>
+      <div class="fields" id="campos"></div>
+      <div class="row" style="margin-top:10px">
+        <div style="flex:1;min-width:160px"><label class="muted">Separador</label>
+          <select id="sep">
+            <option value=" - ">  -  guion</option>
+            <option value=" | ">  |  barra</option>
+            <option value=", ">  ,  coma</option>
+            <option value="\t">Tabulador (columnas en Excel/Sheets)</option>
+            <option value="\n">Un dato por línea (bloques)</option>
+            <option value="custom">Personalizado…</option>
+          </select></div>
+        <div style="flex:1;min-width:120px" id="sepCustomBox" class="hide"><label class="muted">Tu separador</label><input type="text" id="sepCustom" value=" / "></div>
+      </div>
+      <div style="margin-top:8px">
+        <label class="chk"><input type="checkbox" id="optEtiq"> Con etiquetas (DNI: 123…)</label>
+        <label class="chk"><input type="checkbox" id="optVacios"> Omitir datos vacíos</label>
+        <label class="chk"><input type="checkbox" id="optPref"> Anteponer Asp./M.I. a la chapa y a “lo que escribí”</label>
+        <label class="chk"><input type="checkbox" id="optNoEnc"> Mostrar mensaje “⚠ NO ENCONTRADO:”</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <select id="presetSel" style="flex:1;min-width:130px"></select>
+        <button class="sm" id="btnPresetLoad">Cargar</button>
+        <button class="sm" id="btnPresetSave">Guardar actual…</button>
+        <button class="sm" id="btnPresetDel">Borrar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3 · Lista convertida</h2>
+    <textarea id="salida" class="out" spellcheck="false" readonly></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="pri" id="btnCopiar">📋 Copiar</button>
+      <span class="muted" id="resumen"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Coincidencias (revisa las dudosas y cámbialas si hace falta)</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Escribiste</th><th>Estado</th><th>Coincidencia</th></tr></thead>
+      <tbody id="tbody"><tr><td colspan="3" class="muted">Aún no hay nada procesado.</td></tr></tbody>
+    </table></div>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== CONFIGURACIÓN ===================== */
+// Pega aquí la URL de tu Apps Script (termina en /exec). Si la dejas vacía, la pedirá al entrar.
+const API_URL = '';
+
+/* ===================== NÚCLEO (búsqueda difusa) ===================== */
+// ==CORE_START==
+const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Fonética española aproximada: b/v, c/k/q, s/z, ll/y, h muda, letras dobles…
+function phon(s) {
+  let t = norm(s).replace(/\s/g, '');
+  t = t.replace(/ch/g, '1').replace(/ll/g, 'y').replace(/y/g, 'i').replace(/qu/g, 'k')
+       .replace(/gu(?=[ei])/g, 'g').replace(/c(?=[ei])/g, 's').replace(/z/g, 's')
+       .replace(/[cq]/g, 'k').replace(/g(?=[ei])/g, 'j').replace(/v/g, 'b')
+       .replace(/h/g, '').replace(/(.)\1+/g, '$1');
+  return t;
+}
+const phonTok = s => norm(s).split(' ').filter(Boolean).map(phon);
+
+// Distancia Damerau-Levenshtein (con transposiciones)
+function dl(a, b) {
+  const n = a.length, m = b.length;
+  if (!n) return m; if (!m) return n;
+  const d = Array.from({ length: n + 1 }, (_, i) => [i, ...Array(m).fill(0)]);
+  for (let j = 0; j <= m; j++) d[0][j] = j;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[n][m];
+}
+
+// Similitud 0..1 entre dos cadenas ya en fonética
+function sim(q, a) {
+  if (!q || !a) return 0;
+  if (q === a) return 1;
+  const mx = Math.max(q.length, a.length), mn = Math.min(q.length, a.length);
+  let s = 1 - dl(q, a) / mx;
+  if (mn >= 3 && (a.startsWith(q) || q.startsWith(a))) s = Math.max(s, 0.80 + 0.15 * mn / mx);       // "chupete" ~ "chupetin", "pico" ~ "picoro"
+  else if (mn >= 4) {                                                                                  // misma raíz: prefijo común largo
+    let cp = 0; while (cp < mn && q[cp] === a[cp]) cp++;
+    if (cp >= 4 && cp / mx >= 0.6) s = Math.max(s, 0.55 + 0.35 * cp / mx);
+  }
+  return s;
+}
+
+// Puntaje de una consulta contra un registro (chapa/alias y nombre)
+function puntaje(q, rec) {
+  const qn = norm(q); if (!qn) return 0;
+  const qp = phon(q), qt = phonTok(q);
+  let best = 0;
+
+  // 1) contra chapa y alias
+  (rec.alias || (rec.chapa ? [rec.chapa] : [])).forEach(al => {
+    let s = sim(qp, phon(al));
+    const ts = phonTok(al);
+    if (ts.length > 1 && qt.length === 1) s = Math.max(s, 0.88 * Math.max(...ts.map(t => sim(qp, t))));   // "Pooh" ~ "Winnie Pooh"
+    if (qt.length > 1) {                                                                                   // palabras desordenadas / chapa en frase
+      const m = qt.reduce((acc, t) => acc + Math.max(0, ...ts.map(x => sim(t, x))), 0) / Math.max(qt.length, ts.length);
+      s = Math.max(s, m);
+    }
+    best = Math.max(best, s);
+  });
+
+  // 2) contra nombre completo (por palabras, en cualquier orden)
+  if (rec.nombreCompleto) {
+    const nt = phonTok(rec.nombreCompleto);
+    if (nt.length) {
+      const per = qt.map(t => Math.max(...nt.map(x => sim(t, x))));
+      let s = per.reduce((a, b) => a + b, 0) / per.length;
+      if (qt.length === 1) s *= 0.78;                                    // una sola palabra no basta para fijar a una persona
+      else if (qt.length === 2) s *= 0.95;
+      if (per.some(p => p < 0.6)) s *= 0.8;                              // alguna palabra no coincide
+      best = Math.max(best, s);
+    }
+  }
+  return best;
+}
+
+const PREF = /^\s*(asp(?:irante)?|m\.?\s?i|pardillo|tuno)(?:\s*[.:]\s*|\s+)(?=\S)/i;
+function parseLinea(raw) {
+  let s = String(raw).replace(/^\s*(?:\d+\s*[.)\-]|[-•*·])\s*/, '').trim();
+  let forzar = null;
+  const m = s.match(PREF);
+  if (m) {
+    const p = m[1].toLowerCase().replace(/[\s.]/g, '');
+    forzar = p.startsWith('asp') ? 'Aspirante' : (p === 'mi' || p === 'pardillo') ? 'Pardillo' : 'Tuno';
+    s = s.slice(m[0].length).trim();
+  }
+  return { consulta: s, forzar };
+}
+
+function dividir(texto, porComa) {
+  const partes = [];
+  String(texto).split(/\r?\n|;/).forEach(l => {
+    if (!l.trim()) return;
+    if (porComa && l.includes(',')) l.split(',').forEach(p => p.trim() && partes.push(p.trim()));
+    else partes.push(l.trim());
+  });
+  return partes;
+}
+
+// Devuelve {consulta, forzar, estado, cands:[{rec,score}]}
+function buscar(registros, raw, maxCands = 6) {
+  const { consulta, forzar } = parseLinea(raw);
+  const out = { entrada: raw, consulta, forzar, cands: [], estado: 'no' };
+  if (!norm(consulta)) return out;
+  const pool = forzar ? registros.filter(r => r.tipo === forzar) : registros;
+  let sc = pool.map(r => ({ rec: r, score: puntaje(consulta, r) + (r.tipo === 'Tuno' ? 0.004 : 0) }));
+  // sin prefijo: si hay un buen resultado entre los tunos, no ensuciar con otros tipos
+  sc = sc.filter(x => x.score >= 0.55).sort((a, b) => b.score - a.score);
+  out.cands = sc.slice(0, maxCands);
+  if (!out.cands.length) return out;
+  const [a, b] = out.cands;
+  if (a.score >= 0.97) out.estado = 'exacta';
+  else if (a.score >= 0.80 && (!b || a.score - b.score >= 0.04)) out.estado = 'aprox';
+  else out.estado = 'duda';
+  return out;
+}
+// ==CORE_END==
+
+/* ===================== CAMPOS DE SALIDA ===================== */
+const CAMPOS = [
+  ['consulta', 'Lo que escribí'], ['chapa', 'Chapa'], ['nombreCompleto', 'Nombre completo'],
+  ['nombre', 'Nombres'], ['apellidos', 'Apellidos'], ['tipo', 'Tipo (Tuno/Aspirante/Pardillo)'],
+  ['dni', 'DNI'], ['correo', 'Correo'], ['telefono', 'Teléfono'], ['telEmergencia', 'Tel. emergencia'],
+  ['personaEmergencia', 'Contacto de emergencia'], ['direccion', 'Dirección'], ['carrera', 'Carrera'],
+  ['sangre', 'Tipo de sangre'], ['nacimiento', 'Nacimiento / cumpleaños'], ['edad', 'Edad'],
+  ['codigo', 'Código de alumno'], ['semestre', 'Semestre / año en la U'], ['ingreso', 'Ingreso a la TUCSP'],
+  ['padrino', 'Padrino'], ['testigo', 'Testigo'], ['bautizo', 'Fecha de bautizo'], ['lugarBautizo', 'Lugar de bautizo'],
+];
+const ETIQ = Object.fromEntries(CAMPOS);
+const PREFIJO = { Aspirante: 'Asp. ', Pardillo: 'M.I. ', Tuno: '' };
+
+/* ===================== ESTADO ===================== */
+let DATA = [];                  // registros del Sheet (solo en memoria)
+let RES = [];                   // resultados de búsqueda por línea
+let SEL = [];                   // índice elegido por línea (-1 = ninguno)
+let orden = CAMPOS.map(c => c[0]);
+let activos = new Set(['chapa', 'nombreCompleto', 'dni', 'correo']);
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v, persist = true) { try { (persist ? localStorage : sessionStorage).setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} },
+};
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 1600); }
+
+/* ===================== ACCESO / CARGA ===================== */
+async function cargar(url, key) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'data', key }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  return j;
+}
+async function entrar(url, key, persist) {
+  $('loginMsg').textContent = 'Conectando…';
+  try {
+    const j = await cargar(url, key);
+    DATA = j.registros;
+    if (persist) { store.set('tucsp_url', url); store.set('tucsp_key', key); }
+    else { store.set('tucsp_url', url, false); store.set('tucsp_key', key, false); }
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    $('estado').textContent = `${j.total} personas cargadas · ${new Date(j.generado).toLocaleString()}` + (j.avisos.length ? ` · ⚠ ${j.avisos.length} aviso(s) (ver consola)` : '');
+    if (j.avisos.length) console.warn('Avisos del Sheet:\n' + j.avisos.join('\n'));
+    procesar();
+  } catch (e) {
+    $('login').classList.remove('hide'); $('app').classList.add('hide');
+    $('loginMsg').textContent = '✗ ' + e.message;
+  }
+}
+function arrancar() {
+  const url = API_URL || store.get('tucsp_url') || '';
+  const key = store.get('tucsp_key') || '';
+  $('urlBox').classList.toggle('hide', !!API_URL);
+  $('apiUrl').value = url;
+  if (url && key) entrar(url, key, !!localStorage.getItem('tucsp_key'));
+  else $('login').classList.remove('hide');
+}
+$('btnLogin').onclick = () => {
+  const url = API_URL || $('apiUrl').value.trim(), key = $('clave').value;
+  if (!url || !key) { $('loginMsg').textContent = 'Falta la URL o la clave.'; return; }
+  entrar(url, key, $('recordar').checked);
+};
+$('btnOjo').onclick = () => { const c = $('clave'), ver = c.type === 'password'; c.type = ver ? 'text' : 'password'; $('btnOjo').textContent = ver ? '🙈' : '👁'; $('btnOjo').title = ver ? 'Ocultar contraseña' : 'Mostrar contraseña'; };
+$('clave').addEventListener('keydown', e => e.key === 'Enter' && $('btnLogin').click());
+$('btnLogout').onclick = () => { store.del('tucsp_key'); DATA = []; $('app').classList.add('hide'); $('login').classList.remove('hide'); $('clave').value = ''; };
+$('btnReload').onclick = () => entrar(API_URL || store.get('tucsp_url'), store.get('tucsp_key'), !!localStorage.getItem('tucsp_key'));
+
+/* ===================== CAMPOS UI ===================== */
+function pintarCampos() {
+  const box = $('campos'); box.innerHTML = '';
+  orden.forEach((k, i) => {
+    const d = document.createElement('div'); d.className = 'f' + (activos.has(k) ? ' on' : '');
+    d.innerHTML = `<label><input type="checkbox" ${activos.has(k) ? 'checked' : ''}> ${ETIQ[k]}</label>
+      <span class="mv"><button class="sm" title="Subir">↑</button><button class="sm" title="Bajar">↓</button></span>`;
+    d.querySelector('input').onchange = e => { e.target.checked ? activos.add(k) : activos.delete(k); pintarCampos(); salida(); };
+    const [up, down] = d.querySelectorAll('button');
+    up.onclick = () => { if (i > 0) { [orden[i - 1], orden[i]] = [orden[i], orden[i - 1]]; pintarCampos(); salida(); } };
+    down.onclick = () => { if (i < orden.length - 1) { [orden[i + 1], orden[i]] = [orden[i], orden[i + 1]]; pintarCampos(); salida(); } };
+    box.appendChild(d);
+  });
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+  const p = b.dataset.preset;
+  if (p === 'todo') activos = new Set(CAMPOS.map(c => c[0]).filter(k => k !== 'consulta'));
+  if (p === 'nada') activos = new Set();
+  if (p === 'contacto') activos = new Set(['nombreCompleto', 'dni', 'correo']);
+  if (p === 'chapas') activos = new Set(['chapa']);
+  if (p === 'sinchapa') activos = new Set(CAMPOS.map(c => c[0]).filter(k => k !== 'consulta' && k !== 'chapa'));
+  pintarCampos(); salida();
+});
+$('sep').onchange = () => { $('sepCustomBox').classList.toggle('hide', $('sep').value !== 'custom'); salida(); };
+['sepCustom', 'optEtiq', 'optVacios', 'optPref', 'optNoEnc'].forEach(id => $(id).addEventListener('input', salida));
+$('optComa').onchange = procesar;
+
+/* ===================== MIS PREFERENCIAS (guardadas en tu navegador) ===================== */
+const cfgActual = () => ({ orden, activos: [...activos], sep: $('sep').value, sepCustom: $('sepCustom').value,
+  etiq: $('optEtiq').checked, vacios: $('optVacios').checked, pref: $('optPref').checked, noenc: $('optNoEnc').checked });
+function aplicarCfg(c) {
+  if (!c) return;
+  const extra = CAMPOS.map(x => x[0]).filter(k => !c.orden.includes(k));
+  orden = [...c.orden.filter(k => ETIQ[k]), ...extra];
+  activos = new Set(c.activos.filter(k => ETIQ[k]));
+  $('sep').value = c.sep; $('sepCustom').value = c.sepCustom || ' / ';
+  $('sepCustomBox').classList.toggle('hide', c.sep !== 'custom');
+  $('optEtiq').checked = !!c.etiq; $('optVacios').checked = !!c.vacios; $('optPref').checked = !!c.pref; $('optNoEnc').checked = !!c.noenc;
+  pintarCampos(); salida();
+}
+const presets = () => { try { return JSON.parse(store.get('tucsp_presets') || '{}'); } catch (e) { return {}; } };
+function pintarPresets() {
+  const p = presets(), s = $('presetSel'); s.innerHTML = '';
+  const names = Object.keys(p);
+  if (!names.length) s.innerHTML = '<option value="">(sin preferencias guardadas)</option>';
+  names.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; s.appendChild(o); });
+}
+$('btnPresetSave').onclick = () => {
+  const n = (prompt('Nombre para esta preferencia:') || '').trim(); if (!n) return;
+  const p = presets(); p[n] = cfgActual(); store.set('tucsp_presets', JSON.stringify(p)); pintarPresets(); $('presetSel').value = n; toast('Guardado');
+};
+$('btnPresetLoad').onclick = () => { const p = presets()[$('presetSel').value]; if (p) { aplicarCfg(p); toast('Cargado'); } };
+$('btnPresetDel').onclick = () => { const n = $('presetSel').value; if (!n) return; const p = presets(); delete p[n]; store.set('tucsp_presets', JSON.stringify(p)); pintarPresets(); };
+
+/* ===================== PROCESAR / SALIDA ===================== */
+function procesar() {
+  const lineas = dividir($('entrada').value, $('optComa').checked);
+  RES = lineas.map(l => buscar(DATA, l));
+  SEL = RES.map(r => (r.cands.length ? 0 : -1));
+  tabla(); salida();
+}
+$('btnProcesar').onclick = procesar;
+$('btnLimpiar').onclick = () => { $('entrada').value = ''; procesar(); };
+
+function tabla() {
+  const tb = $('tbody'); tb.innerHTML = '';
+  if (!RES.length) { tb.innerHTML = '<tr><td colspan="3" class="muted">Aún no hay nada procesado.</td></tr>'; return; }
+  RES.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    const badge = r.estado === 'exacta' ? '<span class="b ok">✓ exacta</span>' : r.estado === 'aprox' ? '<span class="b mid">≈ parecida</span>'
+      : r.estado === 'duda' ? '<span class="b mid">? revisar</span>' : '<span class="b no">✗ no encontrada</span>';
+    const tag = r.forzar ? ` <span class="muted">(${r.forzar})</span>` : '';
+    tr.innerHTML = `<td>${esc(r.entrada)}${tag}</td><td>${badge}</td><td></td>`;
+    const td = tr.children[2];
+    if (r.cands.length) {
+      const s = document.createElement('select');
+      r.cands.forEach((c, j) => {
+        const o = document.createElement('option'); o.value = j;
+        o.textContent = `${c.rec.chapa ? c.rec.chapa + ' — ' : ''}${c.rec.nombreCompleto} · ${c.rec.tipo} · ${Math.round(Math.min(c.score, 1) * 100)}%`;
+        s.appendChild(o);
+      });
+      const o = document.createElement('option'); o.value = -1; o.textContent = '— ninguna / omitir —'; s.appendChild(o);
+      s.value = SEL[i]; s.onchange = () => { SEL[i] = +s.value; salida(); };
+      td.appendChild(s);
+    } else td.innerHTML = '<span class="muted">Sin parecidos en la base</span>';
+    tb.appendChild(tr);
+  });
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function valor(rec, k, consulta) {
+  const pre = $('optPref').checked ? (PREFIJO[rec.tipo] || '') : '';
+  if (k === 'consulta') return pre + consulta;
+  if (k === 'chapa') return rec.chapa ? pre + rec.chapa : '';
+  return rec[k] || '';
+}
+function salida() {
+  const sepSel = $('sep').value;
+  const sep = sepSel === 'custom' ? $('sepCustom').value : sepSel === '\\t' ? '\t' : sepSel === '\\n' ? '\n' : sepSel;
+  const bloque = sepSel === '\\n', etiq = $('optEtiq').checked, vacios = $('optVacios').checked;
+  const keys = orden.filter(k => activos.has(k));
+  const lineas = []; let ok = 0, dudas = 0, no = 0;
+  RES.forEach((r, i) => {
+    const c = SEL[i] >= 0 ? r.cands[SEL[i]] : null;
+    if (!c) {
+      no++;
+      const txt = ($('optNoEnc').checked ? '⚠ NO ENCONTRADO: ' : '') + r.entrada;
+      lineas.push(bloque ? txt + '\n' : txt);
+      return;
+    }
+    if (r.estado === 'duda') dudas++; else ok++;
+    let items = keys.map(k => ({ k, v: valor(c.rec, k, r.consulta) }));
+    if (vacios) items = items.filter(x => x.v);
+    if (bloque) lineas.push(items.map(x => (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join('\n') + '\n');
+    else lineas.push(items.map(x => (etiq ? ETIQ[x.k] + ': ' : '') + x.v).join(sep));
+  });
+  $('salida').value = lineas.join('\n');
+  $('resumen').textContent = RES.length ? `${ok} ok · ${dudas} por revisar · ${no} sin resultado` : '';
+}
+
+$('btnCopiar').onclick = async () => {
+  const t = $('salida').value;
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { $('salida').select(); document.execCommand('copy'); }
+  toast('Copiado ✓');
+};
+
+/* ===================== INICIO ===================== */
+pintarCampos(); pintarPresets(); salida();
+arrancar();
+</script>
+</body>
+</html>
