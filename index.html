@@ -233,6 +233,18 @@ function puntaje(q, rec) {
   return best;
 }
 
+// Aspirantes no tienen chapa en el Sheet: su "chapa" es su primer nombre
+function prepararDatos(registros) {
+  registros.forEach(r => {
+    if (r.tipo === 'Aspirante' && !r.chapa && r.nombre) {
+      r.chapa = r.nombre.trim().split(' ')[0];
+      r.alias = [r.chapa];
+      r.chapaDerivada = true;
+    }
+  });
+  return registros;
+}
+
 const PREF = /^\s*(asp(?:irante)?|m\.?\s?i|pardillo|tuno)(?:\s*[.:]\s*|\s+)(?=\S)/i;
 function parseLinea(raw) {
   let s = String(raw).replace(/^\s*(?:\d+\s*[.)\-]|[-•*·])\s*/, '').trim();
@@ -262,7 +274,7 @@ function buscar(registros, raw, maxCands = 6) {
   const out = { entrada: raw, consulta, forzar, cands: [], estado: 'no' };
   if (!norm(consulta)) return out;
   const pool = forzar ? registros.filter(r => r.tipo === forzar) : registros;
-  let sc = pool.map(r => ({ rec: r, score: puntaje(consulta, r) + (r.tipo === 'Tuno' ? 0.004 : 0) }));
+  let sc = pool.map(r => ({ rec: r, score: puntaje(consulta, r) * (!forzar && r.chapaDerivada ? 0.9 : 1) + (r.tipo === 'Tuno' ? 0.004 : 0) }));
   // sin prefijo: si hay un buen resultado entre los tunos, no ensuciar con otros tipos
   sc = sc.filter(x => x.score >= 0.55).sort((a, b) => b.score - a.score);
   out.cands = sc.slice(0, maxCands);
@@ -314,7 +326,7 @@ async function entrar(url, key, persist) {
   $('loginMsg').textContent = 'Conectando…';
   try {
     const j = await cargar(url, key);
-    DATA = j.registros;
+    DATA = prepararDatos(j.registros);
     if (persist) { store.set('tucsp_url', url); store.set('tucsp_key', key); }
     else { store.set('tucsp_url', url, false); store.set('tucsp_key', key, false); }
     $('login').classList.add('hide'); $('app').classList.remove('hide');
